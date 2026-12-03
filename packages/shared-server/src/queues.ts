@@ -357,6 +357,37 @@ export const RuleEngineQueue = createDeferredQueue<ZRuleEngineRequest>(
   },
 );
 
+// X (Twitter) connector worker
+export const zXBookmarkSyncRequestSchema = z.object({
+  connectionId: z.string(),
+});
+export type ZXBookmarkSyncRequest = z.infer<typeof zXBookmarkSyncRequestSchema>;
+export const XBookmarkSyncQueue = createDeferredQueue<ZXBookmarkSyncRequest>(
+  "x_bookmark_sync_queue",
+  {
+    defaultJobArgs: {
+      // One retry is enough given that it's periodic
+      numRetries: 1,
+    },
+    keepFailedJobs: false,
+  },
+);
+
+export const zXBookmarkDeleteRequestSchema = z.object({
+  connectionId: z.string(),
+  entryId: z.string(),
+});
+export type ZXBookmarkDeleteRequest = z.infer<
+  typeof zXBookmarkDeleteRequestSchema
+>;
+export const XBookmarkDeleteQueue =
+  createDeferredQueue<ZXBookmarkDeleteRequest>("x_bookmark_delete_queue", {
+    defaultJobArgs: {
+      numRetries: 3,
+    },
+    keepFailedJobs: false,
+  });
+
 // Backup worker
 export const zBackupRequestSchema = z.object({
   userId: z.string(),

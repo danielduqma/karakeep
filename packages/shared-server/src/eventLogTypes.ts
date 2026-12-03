@@ -57,6 +57,19 @@ type EventLogInternal =
       "feed.skipped_quota"?: boolean;
     }
   | {
+      ["event.name"]: "xConnectorWorker.run";
+      "x.connection_id"?: string;
+      "x.items_found"?: number;
+      "x.items_new"?: number;
+      "x.bookmarks_created"?: number;
+      "x.bookmarks_failed"?: number;
+    }
+  | {
+      ["event.name"]: "xBookmarkDeleteWorker.run";
+      "x.connection_id"?: string;
+      "x.entry_id"?: string;
+    }
+  | {
       ["event.name"]: "assetPreprocessingWorker.run";
       "bookmark.id"?: string;
       "asset.type"?: string;
