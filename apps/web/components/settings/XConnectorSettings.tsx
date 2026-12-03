@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import { ActionButton } from "@/components/ui/action-button";
 import { Button } from "@/components/ui/button";
 import {
@@ -50,7 +49,6 @@ function ConnectionRow({ connection }: { connection: ZXConnection }) {
   const api = useTRPC();
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [deleteOpen, setDeleteOpen] = React.useState(false);
 
   const { mutate: syncNow, isPending: isSyncing } = useMutation(
     api.xConnector.syncNow.mutationOptions({
@@ -105,8 +103,6 @@ function ConnectionRow({ connection }: { connection: ZXConnection }) {
             {t("settings.x_connector.sync_now")}
           </ActionButton>
           <ActionConfirmingDialog
-            open={deleteOpen}
-            setOpen={setDeleteOpen}
             title={t("settings.x_connector.disconnect")}
             description={t("settings.x_connector.disconnect_description", {
               handle: connection.handle,
@@ -123,7 +119,12 @@ function ConnectionRow({ connection }: { connection: ZXConnection }) {
                 {t("settings.x_connector.disconnect")}
               </ActionButton>
             )}
-          />
+          >
+            <Button variant="outline" className="items-center">
+              <Trash2 className="size-4" />
+              {t("settings.x_connector.disconnect")}
+            </Button>
+          </ActionConfirmingDialog>
         </div>
       </TableCell>
     </TableRow>
@@ -137,7 +138,14 @@ export default function XConnectorSettings() {
     api.xConnector.isConfigured.queryOptions(),
   );
   const { data: connections, isLoading } = useQuery(
-    api.xConnector.list.queryOptions(),
+    api.xConnector.list.queryOptions(undefined, {
+      refetchInterval: (query) => {
+        const data = query.state.data;
+        return data?.connections.some((c) => c.lastSyncStatus === "pending")
+          ? 3000
+          : false;
+      },
+    }),
   );
   const isEmpty = connections?.connections.length === 0;
 
