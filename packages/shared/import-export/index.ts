@@ -6,4 +6,8 @@ export type {
   ParsedImportFile,
   ParsedImportList,
 } from "./parsers";
-export { parseImportFile } from "./parsers";
+export {
+  deduplicateBookmarks,
+  parseImportFile,
+  parseInstagramSavedExportWithCollections,
+} from "./parsers";

@@ -629,7 +629,99 @@ const zInstagramEntrySchema = z.object({
   ),
 });
 
-function parseInstagramSavedExportFile(textContent: string): ParsedBookmark[] {
+function findFirstArray(node: unknown): unknown[] | undefined {
+  if (Array.isArray(node)) {
+    return node;
+  }
+  if (node && typeof node === "object") {
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) {
+        return value;
+      }
+    }
+  }
+  return undefined;
+}
+
+function findHrefsDeep(node: unknown, hrefs: Set<string>, depth = 0): void {
+  // Depth cap purely as a defensive bound against unexpectedly-shaped JSON;
+  // Instagram's own export records are only a few levels deep.
+  if (depth > 10 || !node || typeof node !== "object") {
+    return;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      findHrefsDeep(item, hrefs, depth + 1);
+    }
+    return;
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (key === "href" && typeof value === "string") {
+      hrefs.add(value);
+    } else {
+      findHrefsDeep(value, hrefs, depth + 1);
+    }
+  }
+}
+
+/**
+ * Instagram's saved_collections.json lives alongside saved_posts.json in
+ * the same export, grouping saved posts into the user's own named
+ * collections. Its exact shape has drifted across export format revisions
+ * (same caveat as saved_posts.json above), so rather than matching a
+ * specific field layout, this scans each top-level collection entry for any
+ * nested `href` - the same leaf shape saved_posts.json's entries use - and
+ * treats those as that collection's members. Returns a map of href ->
+ * collection name; a post absent from this map wasn't found in any
+ * collection (including if the file is missing/unparseable - this degrades
+ * to "no collections" rather than failing the import).
+ */
+function parseInstagramCollections(textContent: string): Map<string, string> {
+  const hrefToCollection = new Map<string, string>();
+  let json: unknown;
+  try {
+    json = JSON.parse(textContent);
+  } catch {
+    return hrefToCollection;
+  }
+
+  const collections = findFirstArray(json);
+  if (!collections) {
+    return hrefToCollection;
+  }
+
+  for (const entry of collections) {
+    if (!entry || typeof entry !== "object") {
+      continue;
+    }
+    const name =
+      (entry as Record<string, unknown>).title ??
+      (entry as Record<string, unknown>).name;
+    if (typeof name !== "string" || !name) {
+      continue;
+    }
+    const hrefs = new Set<string>();
+    findHrefsDeep(entry, hrefs);
+    for (const href of hrefs) {
+      // First collection containing a given post wins - a post can only
+      // live under one `paths` entry here.
+      if (!hrefToCollection.has(href)) {
+        hrefToCollection.set(href, name);
+      }
+    }
+  }
+  return hrefToCollection;
+}
+
+/**
+ * Shared by both the generic (posts-only) dispatcher path and the web UI's
+ * zip-upload path (which also has saved_collections.json available, passed
+ * via `hrefToCollection` to fill in `paths`).
+ */
+function parseInstagramPosts(
+  textContent: string,
+  hrefToCollection?: Map<string, string>,
+): ParsedBookmark[] {
   let json: unknown;
   try {
     json = JSON.parse(textContent);
@@ -667,18 +759,41 @@ function parseInstagramSavedExportFile(textContent: string): ParsedBookmark[] {
       continue;
     }
     const timestamp = values.find((v) => v.timestamp)?.timestamp;
+    const collection = hrefToCollection?.get(href);
     bookmarks.push({
       title: entry.title ?? "",
       content: { type: BookmarkTypes.LINK as const, url: href },
       tags: [],
       addDate: timestamp,
-      paths: [],
+      paths: collection ? [[collection]] : [],
     });
   }
   return bookmarks;
 }
 
-function deduplicateBookmarks(bookmarks: ParsedBookmark[]): ParsedBookmark[] {
+function parseInstagramSavedExportFile(textContent: string): ParsedBookmark[] {
+  return parseInstagramPosts(textContent);
+}
+
+/**
+ * Web-UI-only entry point: the zip itself is unpacked client-side (see
+ * ImportExport.tsx), which hands both files' already-extracted text content
+ * here so posts can be filed into `paths` matching their Instagram
+ * collection, the same way Linkwarden/HTML folders become nested lists.
+ */
+export function parseInstagramSavedExportWithCollections(
+  postsText: string,
+  collectionsText: string | null,
+): ParsedBookmark[] {
+  const hrefToCollection = collectionsText
+    ? parseInstagramCollections(collectionsText)
+    : undefined;
+  return parseInstagramPosts(postsText, hrefToCollection);
+}
+
+export function deduplicateBookmarks(
+  bookmarks: ParsedBookmark[],
+): ParsedBookmark[] {
   const deduplicatedBookmarksMap = new Map<string, ParsedBookmark>();
   const textBookmarks: ParsedBookmark[] = [];
 

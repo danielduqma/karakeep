@@ -500,7 +500,15 @@
       "invalid_file_expected": "Expected format: {{format}}",
       "invalid_file_help": "See the import guide",
       "quota_exceeded": "Import quota exceeded",
-      "progress": "Processed {{done}} of {{total}} bookmarks"
+      "progress": "Processed {{done}} of {{total}} bookmarks",
+      "how_to_export": "How do I get this file?",
+      "instagram_help": {
+        "step1": "In the Instagram app, go to your profile, then Menu (☰) → Accounts Center → Your information and permissions → Export your information.",
+        "step2": "Choose \"Create export\", select your Instagram account, and pick JSON as the format.",
+        "step3": "Under \"Customize information\", deselect everything except \"Saved\".",
+        "step4": "Set the date range to \"All time\", then start the export. Instagram emails you (or notifies you in-app) when it's ready - this can take anywhere from minutes to a day.",
+        "step5": "Download the resulting .zip and upload it here as-is, without extracting it."
+      }
     },
     "api_keys": {
       "delete_title": "Delete API key?",

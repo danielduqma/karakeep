@@ -68,6 +68,7 @@
     "date-fns": "^3.6.0",
     "drizzle-orm": "^0.45.4",
     "fastest-levenshtein": "^1.0.16",
+    "fflate": "^0.8.2",
     "hono": "^4.13.8",
     "i18next": "^23.16.5",
     "i18next-resources-to-backend": "^1.2.1",

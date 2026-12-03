@@ -18,10 +18,18 @@ import { useBookmarkImport } from "@/lib/hooks/useBookmarkImport";
 import { useTranslation } from "@/lib/i18n/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
+import { unzipSync } from "fflate";
 import { AlertCircle, Download, ListFilter, Upload } from "lucide-react";
 
-import type { ImportSource } from "@karakeep/shared/import-export";
-import { parseImportFile } from "@karakeep/shared/import-export";
+import type {
+  ImportSource,
+  ParsedImportFile,
+} from "@karakeep/shared/import-export";
+import {
+  deduplicateBookmarks,
+  parseImportFile,
+  parseInstagramSavedExportWithCollections,
+} from "@karakeep/shared/import-export";
 
 import { Label } from "../ui/label";
 import { ImportSessionsSection } from "./ImportSessionsSection";
@@ -43,8 +51,8 @@ const IMPORT_PROVIDERS: {
   { source: "html", name: "HTML", accept: ".html" },
   {
     source: "instagram",
-    name: "Instagram (saved_posts.json)",
-    accept: ".json",
+    name: "Instagram (.zip export)",
+    accept: ".zip",
   },
   { source: "karakeep", name: "Karakeep", accept: ".json" },
   { source: "instapaper", name: "Instapaper", accept: ".csv" },
@@ -156,11 +164,13 @@ function ImportProviderRow({
   accept,
   isFileInvalid,
   onFileSelect,
+  helpContent,
 }: {
   name: string;
   accept: string;
   isFileInvalid: boolean;
   onFileSelect: (file: File) => void;
+  helpContent?: React.ReactNode;
 }) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -180,6 +190,14 @@ function ImportProviderRow({
         <span className="shrink-0 text-xs text-muted-foreground">{accept}</span>
         <Upload className="size-4 shrink-0 text-muted-foreground" />
       </button>
+      {helpContent && (
+        <details className="mt-1 px-1 text-sm text-muted-foreground">
+          <summary className="cursor-pointer select-none hover:text-foreground">
+            {t("settings.import.how_to_export")}
+          </summary>
+          <div className="mt-1.5 pl-1">{helpContent}</div>
+        </details>
+      )}
       {isFileInvalid && (
         <div role="alert" className="mt-2 space-y-0.5 px-1 text-sm">
           <p className="flex items-start gap-2 font-medium text-destructive">
@@ -217,6 +235,46 @@ function ImportProviderRow({
   );
 }
 
+/**
+ * Instagram's export is a zip (saved_posts.json, and saved_collections.json
+ * if the collections it finds a post in are to become Karakeep lists) -
+ * unlike every other import source here, which is a single text file, so
+ * this unpacks it client-side rather than going through parseImportFile.
+ */
+async function parseInstagramZipFile(file: File): Promise<ParsedImportFile> {
+  const buffer = new Uint8Array(await file.arrayBuffer());
+  let unzipped: Record<string, Uint8Array>;
+  try {
+    unzipped = unzipSync(buffer);
+  } catch {
+    throw new Error(
+      "The uploaded file isn't a valid zip. Upload the .zip you downloaded from Instagram as-is, without extracting it.",
+    );
+  }
+
+  const findEntry = (suffix: string) =>
+    Object.keys(unzipped).find((path) => path.toLowerCase().endsWith(suffix));
+
+  const postsPath = findEntry("saved_posts.json");
+  if (!postsPath) {
+    throw new Error(
+      'Could not find saved_posts.json inside the zip. Make sure the export was scoped to "Saved".',
+    );
+  }
+
+  const decoder = new TextDecoder();
+  const postsText = decoder.decode(unzipped[postsPath]);
+  const collectionsPath = findEntry("saved_collections.json");
+  const collectionsText = collectionsPath
+    ? decoder.decode(unzipped[collectionsPath])
+    : null;
+
+  const bookmarks = deduplicateBookmarks(
+    parseInstagramSavedExportWithCollections(postsText, collectionsText),
+  );
+  return { bookmarks, lists: [] };
+}
+
 function ImportSection() {
   const { t } = useTranslation();
   const { importProgress, quotaError, runUploadBookmarkFile } =
@@ -228,9 +286,12 @@ function ImportSection() {
     setInvalidSource(null);
     // Checked here so a wrong file gets an explanation next to its source. The
     // parser's own message is about the syntax of the file.
-    let parsed;
+    let parsed: ParsedImportFile;
     try {
-      parsed = parseImportFile(source, await file.text());
+      parsed =
+        source === "instagram"
+          ? await parseInstagramZipFile(file)
+          : parseImportFile(source, await file.text());
     } catch {
       setInvalidSource(source);
       return;
@@ -282,6 +343,17 @@ function ImportSection() {
               accept={provider.accept}
               isFileInvalid={invalidSource === provider.source}
               onFileSelect={(file) => onFileSelect(file, provider.source)}
+              helpContent={
+                provider.source === "instagram" ? (
+                  <ol className="list-decimal space-y-0.5 pl-4">
+                    <li>{t("settings.import.instagram_help.step1")}</li>
+                    <li>{t("settings.import.instagram_help.step2")}</li>
+                    <li>{t("settings.import.instagram_help.step3")}</li>
+                    <li>{t("settings.import.instagram_help.step4")}</li>
+                    <li>{t("settings.import.instagram_help.step5")}</li>
+                  </ol>
+                ) : undefined
+              }
             />
           ))}
         </ul>
