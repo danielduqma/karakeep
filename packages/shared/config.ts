@@ -278,6 +278,10 @@ const allEnv = z.object({
   STRIPE_PRICE_ID: z.string().optional(),
   STRIPE_YEARLY_PRICE_ID: z.string().optional(),
 
+  // X (Twitter) connector configuration
+  X_CLIENT_ID: z.string().optional(),
+  X_CLIENT_SECRET: z.string().optional(),
+
   // RevenueCat (mobile in-app purchases) configuration
   REVENUECAT_PROJECT_ID: z.string().optional(),
   REVENUECAT_SECRET_API_KEY: z.string().optional(),
@@ -614,6 +618,12 @@ const serverConfigSchema = allEnv.transform((val, ctx) => {
       priceId: val.STRIPE_PRICE_ID,
       yearlyPriceId: val.STRIPE_YEARLY_PRICE_ID,
       isConfigured: !!val.STRIPE_SECRET_KEY && !!val.STRIPE_PUBLISHABLE_KEY,
+    },
+    x: {
+      clientId: val.X_CLIENT_ID,
+      clientSecret: val.X_CLIENT_SECRET,
+      redirectUri: `${val.NEXTAUTH_URL}/api/integrations/x/callback`,
+      isConfigured: !!val.X_CLIENT_ID && !!val.X_CLIENT_SECRET,
     },
     revenueCat: {
       projectId: val.REVENUECAT_PROJECT_ID,

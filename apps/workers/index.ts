@@ -20,6 +20,8 @@ import {
   startQueue,
   VideoWorkerQueue,
   WebhookQueue,
+  XBookmarkDeleteQueue,
+  XBookmarkSyncQueue,
 } from "@karakeep/shared-server";
 import serverConfig from "@karakeep/shared/config";
 import logger from "@karakeep/shared/logger";
@@ -32,6 +34,9 @@ let backupSchedulingWorker:
   | undefined;
 let feedRefreshingWorker:
   | typeof import("./workers/feedWorker").FeedRefreshingWorker
+  | undefined;
+let xConnectorRefreshingWorker:
+  | typeof import("./workers/xConnectorWorker").XConnectorRefreshingWorker
   | undefined;
 
 const workerBuilders = {
@@ -101,6 +106,19 @@ const workerBuilders = {
     backupSchedulingWorker = BackupSchedulingWorker;
     await BackupQueue.ensureInit();
     return BackupWorker.build();
+  },
+  xConnector: async () => {
+    const { XConnectorRefreshingWorker, XConnectorWorker } =
+      await import("./workers/xConnectorWorker");
+    xConnectorRefreshingWorker = XConnectorRefreshingWorker;
+    await XBookmarkSyncQueue.ensureInit();
+    return XConnectorWorker.build();
+  },
+  xBookmarkDelete: async () => {
+    const { XBookmarkDeleteWorker } =
+      await import("./workers/xBookmarkDeleteWorker");
+    await XBookmarkDeleteQueue.ensureInit();
+    return XBookmarkDeleteWorker.build();
   },
 } as const;
 
@@ -189,6 +207,10 @@ async function main() {
     feedRefreshingWorker?.start();
   }
 
+  if (workers.some((w) => w.name === "xConnector")) {
+    xConnectorRefreshingWorker?.start();
+  }
+
   if (workers.some((w) => w.name === "backup")) {
     backupSchedulingWorker?.start();
   }
@@ -220,6 +242,9 @@ async function main() {
 
   if (workers.some((w) => w.name === "feed")) {
     feedRefreshingWorker?.stop();
+  }
+  if (workers.some((w) => w.name === "xConnector")) {
+    xConnectorRefreshingWorker?.stop();
   }
   if (workers.some((w) => w.name === "backup")) {
     backupSchedulingWorker?.stop();
