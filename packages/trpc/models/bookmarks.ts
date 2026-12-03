@@ -9,6 +9,7 @@ import {
   getTableColumns,
   gt,
   inArray,
+  isNull,
   lt,
   lte,
   ne,
@@ -31,12 +32,14 @@ import {
   bookmarkTexts,
   rssFeedImportsTable,
   tagsOnBookmarks,
+  xBookmarkImportsTable,
 } from "@karakeep/db/schema";
 import {
   deleteAsset,
   EmbeddingsQueue,
   readAsset,
   SearchIndexingQueue,
+  XBookmarkDeleteQueue,
 } from "@karakeep/shared-server";
 
 import { WebhooksService } from "./webhooks.service";
@@ -1052,6 +1055,17 @@ export class Bookmark extends BareBookmark {
 
   async delete() {
     this.ensureOwnership();
+
+    // Captured before the delete below, since the FK from xBookmarkImports to
+    // bookmarks is ON DELETE SET NULL - we need the external id/connection
+    // while the link still exists, to propagate the delete to X.
+    const xImport = await this.ctx.db.query.xBookmarkImportsTable.findFirst({
+      where: and(
+        eq(xBookmarkImportsTable.bookmarkId, this.bookmark.id),
+        isNull(xBookmarkImportsTable.deletedAt),
+      ),
+    });
+
     const deleted = await this.ctx.db
       .delete(bookmarks)
       .where(
@@ -1060,6 +1074,23 @@ export class Bookmark extends BareBookmark {
           eq(bookmarks.id, this.bookmark.id),
         ),
       );
+
+    if (xImport) {
+      await this.ctx.db
+        .update(xBookmarkImportsTable)
+        .set({ deletedAt: new Date() })
+        .where(eq(xBookmarkImportsTable.id, xImport.id));
+      await XBookmarkDeleteQueue.enqueue(
+        {
+          connectionId: xImport.connectionId,
+          entryId: xImport.entryId,
+        },
+        {
+          groupId: this.ctx.user.id,
+          idempotencyKey: `x-delete:${xImport.id}`,
+        },
+      );
+    }
 
     await SearchIndexingQueue.enqueue(
       {

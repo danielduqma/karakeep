@@ -18,6 +18,7 @@ import { subscriptionsRouter } from "./subscriptions";
 import { tagsAppRouter } from "./tags";
 import { usersAppRouter } from "./users";
 import { webhooksAppRouter } from "./webhooks";
+import { xConnectorAppRouter } from "./xConnector";
 
 export const appRouter = router({
   bookmarks: bookmarksAppRouter,
@@ -39,6 +40,7 @@ export const appRouter = router({
   subscriptions: subscriptionsRouter,
   config: configAppRouter,
   problemReports: problemReportsAppRouter,
+  xConnector: xConnectorAppRouter,
 });
 // export type definition of API
 export type AppRouter = typeof appRouter;
