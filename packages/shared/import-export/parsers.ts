@@ -19,7 +19,8 @@ export type ImportSource =
   | "mymind"
   | "readwise-reader"
   | "instapaper"
-  | "onetab";
+  | "onetab"
+  | "instagram";
 
 export interface ParsedBookmark {
   title: string;
@@ -611,6 +612,72 @@ function parseOneTabFile(textContent: string): ParsedBookmark[] {
   return bookmarks;
 }
 
+// Instagram's "Download Your Information" export, scoped to "Saved", contains
+// a `saved_posts.json` file. The exact top-level key has changed across
+// Instagram's export format revisions (e.g. "saved_saved_media"), but the
+// shape of each entry (Instagram's generic activity record format) hasn't:
+// a title plus a `string_map_data` bag of labeled values, one of which holds
+// the saved post's URL under an `href` key.
+const zInstagramEntrySchema = z.object({
+  title: z.string().optional(),
+  string_map_data: z.record(
+    z.string(),
+    z.object({
+      href: z.string().optional(),
+      timestamp: z.number().optional(),
+    }),
+  ),
+});
+
+function parseInstagramSavedExportFile(textContent: string): ParsedBookmark[] {
+  let json: unknown;
+  try {
+    json = JSON.parse(textContent);
+  } catch {
+    throw new Error(
+      "The uploaded file is not valid JSON. Extract saved_posts.json from Instagram's data export zip and upload that file directly.",
+    );
+  }
+
+  // The top-level export is `{ "<some_key>": [...entries] }` - find the
+  // array regardless of what Instagram happens to call that key.
+  let entries: unknown;
+  if (Array.isArray(json)) {
+    entries = json;
+  } else if (json && typeof json === "object") {
+    entries = Object.values(json as Record<string, unknown>).find((v) =>
+      Array.isArray(v),
+    );
+  }
+
+  const parsed = z.array(zInstagramEntrySchema).safeParse(entries);
+  if (!parsed.success) {
+    throw new Error(
+      `The uploaded JSON file doesn't look like an Instagram saved posts export: ${parsed.error.toString()}`,
+    );
+  }
+
+  const bookmarks: ParsedBookmark[] = [];
+  for (const entry of parsed.data) {
+    const values = Object.values(entry.string_map_data);
+    const href = values.find((v) => v.href)?.href;
+    if (!href) {
+      // Entries without a URL (e.g. a saved post that's since been deleted
+      // from Instagram) can't become a bookmark.
+      continue;
+    }
+    const timestamp = values.find((v) => v.timestamp)?.timestamp;
+    bookmarks.push({
+      title: entry.title ?? "",
+      content: { type: BookmarkTypes.LINK as const, url: href },
+      tags: [],
+      addDate: timestamp,
+      paths: [],
+    });
+  }
+  return bookmarks;
+}
+
 function deduplicateBookmarks(bookmarks: ParsedBookmark[]): ParsedBookmark[] {
   const deduplicatedBookmarksMap = new Map<string, ParsedBookmark>();
   const textBookmarks: ParsedBookmark[] = [];
@@ -703,6 +770,9 @@ export function parseImportFile(
       break;
     case "onetab":
       result = parseOneTabFile(textContent);
+      break;
+    case "instagram":
+      result = parseInstagramSavedExportFile(textContent);
       break;
   }
   return { bookmarks: deduplicateBookmarks(result), lists: [] };

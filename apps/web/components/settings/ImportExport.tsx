@@ -41,6 +41,11 @@ const IMPORT_PROVIDERS: {
   accept: string;
 }[] = [
   { source: "html", name: "HTML", accept: ".html" },
+  {
+    source: "instagram",
+    name: "Instagram (saved_posts.json)",
+    accept: ".json",
+  },
   { source: "karakeep", name: "Karakeep", accept: ".json" },
   { source: "instapaper", name: "Instapaper", accept: ".csv" },
   { source: "linkwarden", name: "Linkwarden", accept: ".json" },
