@@ -63,6 +63,8 @@ type EventLogInternal =
       "x.items_new"?: number;
       "x.bookmarks_created"?: number;
       "x.bookmarks_failed"?: number;
+      "x.folders_processed"?: number;
+      "x.items_categorized"?: number;
     }
   | {
       ["event.name"]: "xBookmarkDeleteWorker.run";

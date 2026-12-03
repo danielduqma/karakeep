@@ -879,6 +879,29 @@ export const xBookmarkImportsTable = sqliteTable(
   ],
 );
 
+export const xBookmarkFoldersTable = sqliteTable(
+  "xBookmarkFolders",
+  {
+    id: text("id")
+      .notNull()
+      .primaryKey()
+      .$defaultFn(() => createId()),
+    connectionId: text("connectionId")
+      .notNull()
+      .references(() => xConnectionsTable.id, { onDelete: "cascade" }),
+    xFolderId: text("xFolderId").notNull(),
+    name: text("name").notNull(),
+    karakeepListId: text("karakeepListId")
+      .notNull()
+      .references(() => bookmarkLists.id, { onDelete: "cascade" }),
+    createdAt: createdAtField(),
+  },
+  (bl) => [
+    index("xBookmarkFolders_connectionId_idx").on(bl.connectionId),
+    unique().on(bl.connectionId, bl.xFolderId),
+  ],
+);
+
 export const backupsTable = sqliteTable(
   "backups",
   {
@@ -1397,6 +1420,7 @@ export const xConnectionsRelations = relations(
       references: [users.id],
     }),
     imports: many(xBookmarkImportsTable),
+    folders: many(xBookmarkFoldersTable),
   }),
 );
 
@@ -1410,6 +1434,20 @@ export const xBookmarkImportsTableRelations = relations(
     bookmark: one(bookmarks, {
       fields: [xBookmarkImportsTable.bookmarkId],
       references: [bookmarks.id],
+    }),
+  }),
+);
+
+export const xBookmarkFoldersTableRelations = relations(
+  xBookmarkFoldersTable,
+  ({ one }) => ({
+    connection: one(xConnectionsTable, {
+      fields: [xBookmarkFoldersTable.connectionId],
+      references: [xConnectionsTable.id],
+    }),
+    list: one(bookmarkLists, {
+      fields: [xBookmarkFoldersTable.karakeepListId],
+      references: [bookmarkLists.id],
     }),
   }),
 );

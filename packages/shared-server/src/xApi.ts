@@ -207,3 +207,59 @@ export async function deleteXBookmark(opts: {
     );
   }
 }
+
+export interface XBookmarkFolder {
+  id: string;
+  name: string;
+}
+
+/**
+ * X hard-caps this at 20 folders regardless of any paging attempt - there's
+ * no documented or working way to see more, so this is the complete,
+ * authoritative list as far as the API will tell us.
+ */
+export async function listXBookmarkFolders(opts: {
+  accessToken: string;
+  xUserId: string;
+}): Promise<XBookmarkFolder[]> {
+  const response = await fetch(
+    `${X_API_BASE}/users/${opts.xUserId}/bookmarks/folders`,
+    { headers: { Authorization: `Bearer ${opts.accessToken}` } },
+  );
+  if (!response.ok) {
+    throw new Error(
+      `X API GET /bookmarks/folders failed with status ${response.status}: ${await response.text()}`,
+    );
+  }
+  const json = (await response.json()) as {
+    data?: { id: string; name: string }[];
+  };
+  return json.data ?? [];
+}
+
+/**
+ * X hard-caps this at the folder's 20 most recently added bookmarks and
+ * doesn't honor pagination_token despite documenting it - so for a folder
+ * with more than 20 items, this is a snapshot of the newest 20, not the
+ * complete contents. There's no way around this short of X fixing it.
+ */
+export async function listXBookmarksInFolder(opts: {
+  accessToken: string;
+  xUserId: string;
+  folderId: string;
+}): Promise<string[]> {
+  const url = new URL(
+    `${X_API_BASE}/users/${opts.xUserId}/bookmarks/folders/${opts.folderId}`,
+  );
+  url.searchParams.set("max_results", "100");
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${opts.accessToken}` },
+  });
+  if (!response.ok) {
+    throw new Error(
+      `X API GET /bookmarks/folders/${opts.folderId} failed with status ${response.status}: ${await response.text()}`,
+    );
+  }
+  const json = (await response.json()) as { data?: { id: string }[] };
+  return (json.data ?? []).map((d) => d.id);
+}

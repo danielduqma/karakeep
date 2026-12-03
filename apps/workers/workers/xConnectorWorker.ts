@@ -3,9 +3,15 @@ import cron from "node-cron";
 
 import type { ZXBookmarkSyncRequest } from "@karakeep/shared-server";
 import { db } from "@karakeep/db";
-import { xBookmarkImportsTable, xConnectionsTable } from "@karakeep/db/schema";
+import {
+  xBookmarkFoldersTable,
+  xBookmarkImportsTable,
+  xConnectionsTable,
+} from "@karakeep/db/schema";
 import {
   addLogFields,
+  listXBookmarkFolders,
+  listXBookmarksInFolder,
   listXBookmarksPage,
   refreshAccessToken,
   XBookmarkSyncQueue,
@@ -20,6 +26,9 @@ import { buildImpersonatingTRPCClient } from "../trpc";
 import { withWorkerEventLog, withWorkerTracing } from "../workerTracing";
 
 type SyncRunResult = "success" | "failure";
+type ImpersonatingTRPCClient = Awaited<
+  ReturnType<typeof buildImpersonatingTRPCClient>
+>;
 
 // Caps a single job run at 20 pages (up to 2,000 bookmarks) so one huge
 // backfill can't monopolize the worker's single concurrency slot or blow
@@ -288,5 +297,144 @@ async function run(
     `[xConnector][${jobId}] Synced connection ${connection.id} across ${pagesFetched + 1} page(s); imported ${totalNew}, created ${totalCreated}${totalFailed > 0 ? `, failed to create ${totalFailed}` : ""}${caughtUp ? "" : " (hit the per-run page cap, resuming next run)"}.`,
   );
 
+  const folderStats = await syncBookmarkFolders(
+    connection,
+    accessToken,
+    trpcClient,
+    jobId,
+  );
+  addLogFields<"xConnectorWorker.run">({
+    "x.folders_processed": folderStats.foldersProcessed,
+    "x.items_categorized": folderStats.itemsCategorized,
+  });
+
   return "success";
+}
+
+/**
+ * Mirrors the user's X Bookmark Folders as Karakeep lists and files each
+ * bookmark we know about into the list(s) matching its current X folder(s).
+ *
+ * X's folder API is append-only-friendly but not removal-friendly: both
+ * `GET .../bookmarks/folders` (max 20 folders) and
+ * `GET .../bookmarks/folders/:id` (max 20 items per folder, not paginable
+ * despite documenting a token) are hard-capped with no way to see past the
+ * cap. Because of that, this only ever *adds* a bookmark to a folder's list
+ * - it never removes one, since "missing from a capped 20-item snapshot"
+ * is indistinguishable from "moved out of the folder" vs. "still in the
+ * folder but pushed out of view by newer saves." A bookmark moved between X
+ * folders will end up listed under both the old and new one in Karakeep.
+ */
+async function syncBookmarkFolders(
+  connection: typeof xConnectionsTable.$inferSelect,
+  accessToken: string,
+  trpcClient: ImpersonatingTRPCClient,
+  jobId: string,
+): Promise<{ foldersProcessed: number; itemsCategorized: number }> {
+  let folders;
+  try {
+    folders = await listXBookmarkFolders({
+      accessToken,
+      xUserId: connection.xUserId,
+    });
+  } catch (error) {
+    logger.warn(
+      `[xConnector][${jobId}] Failed to list X bookmark folders for connection ${connection.id}: ${error}`,
+    );
+    return { foldersProcessed: 0, itemsCategorized: 0 };
+  }
+
+  if (folders.length === 0) {
+    return { foldersProcessed: 0, itemsCategorized: 0 };
+  }
+  if (folders.length >= 20) {
+    logger.warn(
+      `[xConnector][${jobId}] Connection ${connection.id} has ${folders.length} X bookmark folders - the X API itself caps this list at 20, so some folders may be invisible to this sync.`,
+    );
+  }
+
+  const existingFolderRows = await db.query.xBookmarkFoldersTable.findMany({
+    where: eq(xBookmarkFoldersTable.connectionId, connection.id),
+  });
+
+  let itemsCategorized = 0;
+
+  for (const folder of folders) {
+    let folderRow = existingFolderRows.find((r) => r.xFolderId === folder.id);
+    try {
+      if (!folderRow) {
+        const list = await trpcClient.lists.create({
+          name: folder.name,
+          icon: "🐦",
+          type: "manual",
+        });
+        [folderRow] = await db
+          .insert(xBookmarkFoldersTable)
+          .values({
+            connectionId: connection.id,
+            xFolderId: folder.id,
+            name: folder.name,
+            karakeepListId: list.id,
+          })
+          .returning();
+      } else if (folderRow.name !== folder.name) {
+        await trpcClient.lists.edit({
+          listId: folderRow.karakeepListId,
+          name: folder.name,
+        });
+        await db
+          .update(xBookmarkFoldersTable)
+          .set({ name: folder.name })
+          .where(eq(xBookmarkFoldersTable.id, folderRow.id));
+      }
+    } catch (error) {
+      logger.warn(
+        `[xConnector][${jobId}] Failed to ensure a Karakeep list for X folder "${folder.name}" (${folder.id}), connection ${connection.id}: ${error}`,
+      );
+      continue;
+    }
+
+    let entryIds: string[];
+    try {
+      entryIds = await listXBookmarksInFolder({
+        accessToken,
+        xUserId: connection.xUserId,
+        folderId: folder.id,
+      });
+    } catch (error) {
+      logger.warn(
+        `[xConnector][${jobId}] Failed to list bookmarks in X folder "${folder.name}" (${folder.id}), connection ${connection.id}: ${error}`,
+      );
+      continue;
+    }
+    if (entryIds.length === 0) {
+      continue;
+    }
+
+    const mappings = await db.query.xBookmarkImportsTable.findMany({
+      where: and(
+        eq(xBookmarkImportsTable.connectionId, connection.id),
+        inArray(xBookmarkImportsTable.entryId, entryIds),
+      ),
+    });
+
+    for (const mapping of mappings) {
+      if (!mapping.bookmarkId) {
+        continue;
+      }
+      try {
+        await trpcClient.lists.addToList({
+          listId: folderRow.karakeepListId,
+          bookmarkId: mapping.bookmarkId,
+        });
+        itemsCategorized++;
+      } catch {
+        // Already in the list (the common case on every run after the
+        // first) or some other non-fatal reason - this is re-checked every
+        // run, so it's fine to just move on.
+      }
+    }
+  }
+
+  return { foldersProcessed: folders.length, itemsCategorized };
 }
