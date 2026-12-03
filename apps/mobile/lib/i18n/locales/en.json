@@ -573,6 +573,8 @@
     "source_singlefile": "SingleFile",
     "source_rss": "RSS feed",
     "source_import": "Import",
+    "source_x": "X (Twitter)",
+    "source_instagram": "Instagram",
     "source_unknown": "Unknown",
     "item_one": "item",
     "item_other": "items",

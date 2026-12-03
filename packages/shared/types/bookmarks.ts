@@ -180,6 +180,8 @@ export const zBookmarkSourceSchema = z.enum([
   "singlefile",
   "rss",
   "import",
+  "x",
+  "instagram",
 ]);
 export type ZBookmarkSource = z.infer<typeof zBookmarkSourceSchema>;
 

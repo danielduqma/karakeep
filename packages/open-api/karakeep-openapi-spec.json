@@ -197,6 +197,8 @@
               "singlefile",
               "rss",
               "import",
+              "x",
+              "instagram",
               null
             ]
           },
@@ -1176,7 +1178,9 @@
                           "extension",
                           "singlefile",
                           "rss",
-                          "import"
+                          "import",
+                          "x",
+                          "instagram"
                         ]
                       }
                     }
@@ -1758,6 +1762,8 @@
                         "singlefile",
                         "rss",
                         "import",
+                        "x",
+                        "instagram",
                         null
                       ]
                     },
@@ -2016,6 +2022,8 @@
                         "singlefile",
                         "rss",
                         "import",
+                        "x",
+                        "instagram",
                         null
                       ]
                     },
@@ -4213,6 +4221,8 @@
                               "singlefile",
                               "rss",
                               "import",
+                              "x",
+                              "instagram",
                               null
                             ]
                           },

@@ -32,6 +32,7 @@ import serverConfig from "@karakeep/shared/config";
 import logger from "@karakeep/shared/logger";
 import { PluginManager, PluginType } from "@karakeep/shared/plugins";
 import { getSearchClient } from "@karakeep/shared/search";
+import { zBookmarkSourceSchema } from "@karakeep/shared/types/bookmarks";
 import {
   resetPasswordSchema,
   updateUserSchema,
@@ -857,18 +858,7 @@ export const adminAppRouter = router({
           BookmarkTypes.TEXT,
           BookmarkTypes.ASSET,
         ]),
-        source: z
-          .enum([
-            "api",
-            "web",
-            "extension",
-            "cli",
-            "mobile",
-            "singlefile",
-            "rss",
-            "import",
-          ])
-          .nullable(),
+        source: zBookmarkSourceSchema.nullable(),
         createdAt: z.date(),
         modifiedAt: z.date().nullable(),
         title: z.string().nullable(),

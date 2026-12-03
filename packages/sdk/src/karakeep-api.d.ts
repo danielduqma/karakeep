@@ -857,6 +857,8 @@ export interface components {
         | "singlefile"
         | "rss"
         | "import"
+        | "x"
+        | "instagram"
         | null;
       userId: string;
       tags: {
@@ -1185,7 +1187,9 @@ export interface operations {
             | "extension"
             | "singlefile"
             | "rss"
-            | "import";
+            | "import"
+            | "x"
+            | "instagram";
         } & (
           | {
               /** @enum {string} */
@@ -1482,6 +1486,8 @@ export interface operations {
               | "singlefile"
               | "rss"
               | "import"
+              | "x"
+              | "instagram"
               | null;
             userId: string;
           };
@@ -1620,6 +1626,8 @@ export interface operations {
               | "singlefile"
               | "rss"
               | "import"
+              | "x"
+              | "instagram"
               | null;
             userId: string;
           };
@@ -2970,6 +2978,8 @@ export interface operations {
                 | "singlefile"
                 | "rss"
                 | "import"
+                | "x"
+                | "instagram"
                 | null;
               count: number;
             }[];

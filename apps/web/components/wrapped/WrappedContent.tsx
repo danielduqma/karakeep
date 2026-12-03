@@ -14,9 +14,11 @@ import {
   Hash,
   Heart,
   Highlighter,
+  Instagram,
   Link,
   Rss,
   Smartphone,
+  Twitter,
   Upload,
   Zap,
 } from "lucide-react";
@@ -68,6 +70,8 @@ function formatSourceName(source: BookmarkSource | null): string {
     singlefile: "SingleFile",
     rss: "RSS Feed",
     import: "Import",
+    x: "X (Twitter)",
+    instagram: "Instagram",
   };
   return sourceMap[source];
 }
@@ -91,6 +95,10 @@ function getSourceIcon(source: BookmarkSource | null, className = "h-5 w-5") {
       return <Rss {...iconProps} />;
     case "import":
       return <Upload {...iconProps} />;
+    case "x":
+      return <Twitter {...iconProps} />;
+    case "instagram":
+      return <Instagram {...iconProps} />;
     default:
       return <Globe {...iconProps} />;
   }

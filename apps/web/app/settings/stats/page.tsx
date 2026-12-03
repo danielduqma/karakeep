@@ -38,12 +38,14 @@ import {
   Globe,
   Highlighter,
   Image,
+  Instagram,
   Link,
   List,
   Rss,
   Smartphone,
   Star,
   Tag,
+  Twitter,
   Upload,
   Zap,
   CircleHelp,
@@ -122,6 +124,8 @@ const sourceIcons: Record<BookmarkSource | "unknown", LucideIcon> = {
   singlefile: FileText,
   rss: Rss,
   import: Upload,
+  x: Twitter,
+  instagram: Instagram,
 };
 
 // Rounds up to 1, 2 or 5 times a power of ten, so the axis ends on a round number.

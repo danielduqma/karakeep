@@ -283,6 +283,8 @@ export const bookmarks = sqliteTable(
         "singlefile",
         "rss",
         "import",
+        "x",
+        "instagram",
       ],
     }),
   },

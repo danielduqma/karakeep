@@ -213,6 +213,8 @@ const highBookmarkCreationRateLimitConfig = {
 const RESAVE_EXEMPT_SOURCES: ReadonlySet<ZBookmarkSource> = new Set([
   "rss",
   "import",
+  "x",
+  "instagram",
 ]);
 
 async function shouldUseLowPriorityQueues(

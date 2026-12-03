@@ -25,6 +25,7 @@ import {
   Database,
   FileText,
   Globe2,
+  Instagram,
   Star,
   Tag,
   PenLine,
@@ -33,6 +34,7 @@ import {
   List,
   Rss,
   Smartphone,
+  Twitter,
   Upload,
   Zap,
 } from "lucide-react-native";
@@ -83,6 +85,8 @@ type SourceLabelKey =
   | "stats.source_singlefile"
   | "stats.source_rss"
   | "stats.source_import"
+  | "stats.source_x"
+  | "stats.source_instagram"
   | "stats.source_unknown";
 
 const SOURCE_DETAILS: Record<
@@ -97,6 +101,8 @@ const SOURCE_DETAILS: Record<
   singlefile: { labelKey: "stats.source_singlefile", icon: FileText },
   rss: { labelKey: "stats.source_rss", icon: Rss },
   import: { labelKey: "stats.source_import", icon: Upload },
+  x: { labelKey: "stats.source_x", icon: Twitter },
+  instagram: { labelKey: "stats.source_instagram", icon: Instagram },
 };
 
 function formatNumber(value: number) {

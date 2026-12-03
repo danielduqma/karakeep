@@ -339,7 +339,9 @@
           "mobile": "Mobile app",
           "singlefile": "SingleFile",
           "rss": "RSS feed",
-          "import": "Import"
+          "import": "Import",
+          "x": "X (Twitter)",
+          "instagram": "Instagram"
         }
       }
     },
