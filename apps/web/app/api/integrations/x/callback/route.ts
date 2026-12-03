@@ -82,5 +82,9 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  return NextResponse.redirect(new URL("/settings/x-connector", request.url));
+  // Not request.url: behind Traefik that can resolve to the container's
+  // internal bind address instead of the public domain.
+  return NextResponse.redirect(
+    new URL("/settings/x-connector", serverConfig.publicUrl),
+  );
 }
