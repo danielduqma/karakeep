@@ -664,6 +664,28 @@ interface CrawlAndParseUrlArgs {
   probeMetadataPromise: Promise<ParseSubprocessOutput["metadata"] | null>;
 }
 
+// Sites whose og:image is unrelated to the page's actual content when
+// rendered without a login (X/Twitter falls back to the author's profile
+// picture) - the crawler still takes a screenshot of whatever it can render,
+// so skipping the banner image download here lets that screenshot win as the
+// bookmark's preview instead (getBookmarkLinkAssetIdOrUrl prefers the banner
+// image asset over the screenshot whenever both exist).
+const OG_IMAGE_UNRELIABLE_HOSTNAMES = new Set([
+  "x.com",
+  "www.x.com",
+  "twitter.com",
+  "www.twitter.com",
+  "mobile.twitter.com",
+]);
+
+function isOgImageUnreliableDomain(url: string): boolean {
+  try {
+    return OG_IMAGE_UNRELIABLE_HOSTNAMES.has(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Crawls the url, parses it, and persists the bookmark's metadata, content,
  * and assets. Returns the rendered page's html and final url, which the
@@ -831,7 +853,11 @@ const crawlAndParseUrl = traced(
     );
     abortSignal.throwIfAborted();
     let imageAssetInfo: DBAssetType | null = null;
-    if (meta.image && serverConfig.crawler.downloadBannerImage) {
+    if (
+      meta.image &&
+      serverConfig.crawler.downloadBannerImage &&
+      !isOgImageUnreliableDomain(ctx.url)
+    ) {
       const banner = await downloadAndStoreBanner(ctx, meta.image);
       if (banner) {
         imageAssetInfo = {
