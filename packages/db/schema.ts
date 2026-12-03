@@ -817,6 +817,62 @@ export const rssFeedImportsTable = sqliteTable(
   ],
 );
 
+export const xConnectionsTable = sqliteTable(
+  "xConnections",
+  {
+    id: text("id")
+      .notNull()
+      .primaryKey()
+      .$defaultFn(() => createId()),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    xUserId: text("xUserId").notNull(),
+    handle: text("handle").notNull(),
+    accessToken: text("accessToken").notNull(),
+    refreshToken: text("refreshToken").notNull(),
+    accessTokenExpiresAt: integer("accessTokenExpiresAt", {
+      mode: "timestamp_ms",
+    }).notNull(),
+    scope: text("scope").notNull(),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+    lastSyncedAt: integer("lastSyncedAt", { mode: "timestamp" }),
+    lastSyncStatus: text("lastSyncStatus", {
+      enum: ["pending", "failure", "success"],
+    }).default("pending"),
+    createdAt: createdAtField(),
+  },
+  (bl) => [
+    index("xConnections_userId_idx").on(bl.userId),
+    unique().on(bl.userId, bl.xUserId),
+  ],
+);
+
+export const xBookmarkImportsTable = sqliteTable(
+  "xBookmarkImports",
+  {
+    id: text("id")
+      .notNull()
+      .primaryKey()
+      .$defaultFn(() => createId()),
+    createdAt: createdAtField(),
+    entryId: text("entryId").notNull(),
+    connectionId: text("connectionId")
+      .notNull()
+      .references(() => xConnectionsTable.id, { onDelete: "cascade" }),
+    bookmarkId: text("bookmarkId").references(() => bookmarks.id, {
+      onDelete: "set null",
+    }),
+    deletedAt: integer("deletedAt", { mode: "timestamp" }),
+  },
+  (bl) => [
+    index("xBookmarkImports_connectionIdIdx_idx").on(bl.connectionId),
+    index("xBookmarkImports_entryIdIdx_idx").on(bl.entryId),
+    unique().on(bl.connectionId, bl.entryId),
+    index("xBookmarkImports_bookmarkId_idx").on(bl.bookmarkId),
+  ],
+);
+
 export const backupsTable = sqliteTable(
   "backups",
   {
@@ -1151,6 +1207,7 @@ export const userRelations = relations(users, ({ many, one }) => ({
   listCollaborations: many(listCollaborators),
   backups: many(backupsTable),
   listInvitations: many(listInvitations),
+  xConnections: many(xConnectionsTable),
 }));
 
 export const bookmarkRelations = relations(bookmarks, ({ many, one }) => ({
@@ -1175,6 +1232,7 @@ export const bookmarkRelations = relations(bookmarks, ({ many, one }) => ({
   assets: many(assets),
   rssFeeds: many(rssFeedImportsTable),
   importSessionBookmarks: many(importSessionBookmarks),
+  xBookmarkImports: many(xBookmarkImportsTable),
 }));
 
 export const assetRelations = relations(assets, ({ one }) => ({
@@ -1320,6 +1378,31 @@ export const rssFeedImportsTableRelations = relations(
     }),
     bookmark: one(bookmarks, {
       fields: [rssFeedImportsTable.bookmarkId],
+      references: [bookmarks.id],
+    }),
+  }),
+);
+
+export const xConnectionsRelations = relations(
+  xConnectionsTable,
+  ({ one, many }) => ({
+    user: one(users, {
+      fields: [xConnectionsTable.userId],
+      references: [users.id],
+    }),
+    imports: many(xBookmarkImportsTable),
+  }),
+);
+
+export const xBookmarkImportsTableRelations = relations(
+  xBookmarkImportsTable,
+  ({ one }) => ({
+    connection: one(xConnectionsTable, {
+      fields: [xBookmarkImportsTable.connectionId],
+      references: [xConnectionsTable.id],
+    }),
+    bookmark: one(bookmarks, {
+      fields: [xBookmarkImportsTable.bookmarkId],
       references: [bookmarks.id],
     }),
   }),
