@@ -26,6 +26,8 @@ import {
   triggerSearchReindex,
   VideoWorkerQueue,
   WebhookQueue,
+  XBookmarkDeleteQueue,
+  XBookmarkSyncQueue,
   zSystemAdminMaintenanceTaskSchema,
 } from "@karakeep/shared-server";
 import serverConfig from "@karakeep/shared/config";
@@ -121,6 +123,9 @@ export const adminAppRouter = router({
         feedStats: z.object({
           queued: z.number(),
         }),
+        xConnectorStats: z.object({
+          queued: z.number(),
+        }),
       }),
     )
     .query(async ({ ctx }) => {
@@ -158,6 +163,10 @@ export const adminAppRouter = router({
 
         // Feed
         queuedFeed,
+
+        // X connector
+        queuedXSync,
+        queuedXDelete,
       ] = await Promise.all([
         // Crawls
         LinkCrawlerQueue.stats(),
@@ -220,6 +229,10 @@ export const adminAppRouter = router({
 
         // Feed
         FeedQueue.stats(),
+
+        // X connector
+        XBookmarkSyncQueue.stats(),
+        XBookmarkDeleteQueue.stats(),
       ]);
 
       return {
@@ -263,6 +276,13 @@ export const adminAppRouter = router({
         },
         feedStats: {
           queued: queuedFeed.pending + queuedFeed.pending_retry,
+        },
+        xConnectorStats: {
+          queued:
+            queuedXSync.pending +
+            queuedXSync.pending_retry +
+            queuedXDelete.pending +
+            queuedXDelete.pending_retry,
         },
       };
     }),

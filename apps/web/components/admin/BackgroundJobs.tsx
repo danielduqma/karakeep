@@ -27,6 +27,7 @@ import {
   Rss,
   Search,
   Sparkle,
+  Twitter,
   Video,
   Webhook,
 } from "lucide-react";
@@ -627,6 +628,13 @@ export default function BackgroundJobs() {
       icon: Rss,
       stats: { queued: serverStats.feedStats.queued },
       description: t("admin.background_jobs.jobs.feed.description"),
+      actions: [],
+    },
+    {
+      title: t("admin.background_jobs.jobs.x_connector.title"),
+      icon: Twitter,
+      stats: { queued: serverStats.xConnectorStats.queued },
+      description: t("admin.background_jobs.jobs.x_connector.description"),
       actions: [],
     },
   ];

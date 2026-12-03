@@ -1020,6 +1020,10 @@
         "feed": {
           "title": "RSS feed jobs",
           "description": "RSS feed processing and content updates"
+        },
+        "x_connector": {
+          "title": "X connector jobs",
+          "description": "Syncing X bookmarks in, and propagating deletes back out"
         }
       },
       "background_jobs": "Background jobs",
