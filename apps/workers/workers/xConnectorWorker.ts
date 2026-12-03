@@ -21,6 +21,12 @@ import { withWorkerEventLog, withWorkerTracing } from "../workerTracing";
 
 type SyncRunResult = "success" | "failure";
 
+// Caps a single job run at 20 pages (up to 2,000 bookmarks) so one huge
+// backfill can't monopolize the worker's single concurrency slot or blow
+// past X's rate limit (180 reads/15min) in one go; backfillCursor carries
+// the pagination token forward to the next run when this is hit.
+const MAX_PAGES_PER_RUN = 20;
+
 /**
  * Deterministically maps a connection ID to a minute offset within the
  * 15-minute cron window (0-14), spreading connections out instead of
@@ -166,94 +172,120 @@ async function run(
     }
   }
 
-  let entries;
-  try {
-    ({ entries } = await listXBookmarksPage({
-      accessToken,
-      xUserId: connection.xUserId,
-    }));
-  } catch (error) {
-    logger.warn(
-      `[xConnector][${jobId}] Failed to list X bookmarks for connection ${connection.id}: ${error}`,
-    );
-    return "failure";
-  }
-
-  addLogFields<"xConnectorWorker.run">({ "x.items_found": entries.length });
-  if (entries.length === 0) {
-    logger.info(`[xConnector][${jobId}] No bookmarks found on X.`);
-    return "success";
-  }
-
-  const existingEntries = await db.query.xBookmarkImportsTable.findMany({
-    where: and(
-      eq(xBookmarkImportsTable.connectionId, connection.id),
-      inArray(
-        xBookmarkImportsTable.entryId,
-        entries.map((e) => e.id),
-      ),
-    ),
-  });
-
-  const newEntries = entries.filter(
-    (e) => !existingEntries.some((existing) => existing.entryId === e.id),
-  );
-  addLogFields<"xConnectorWorker.run">({ "x.items_new": newEntries.length });
-
-  if (newEntries.length === 0) {
-    logger.info(
-      `[xConnector][${jobId}] No new bookmarks found for connection ${connection.id}.`,
-    );
-    return "success";
-  }
-
   const trpcClient = await buildImpersonatingTRPCClient(connection.userId);
 
-  const createdBookmarks = await Promise.allSettled(
-    newEntries.map((entry) =>
-      trpcClient.bookmarks.createBookmark({
-        type: BookmarkTypes.LINK,
-        url: `https://x.com/${entry.authorUsername ?? "i"}/status/${entry.id}`,
-        title: entry.text.slice(0, 250),
-        source: "x",
-      }),
-    ),
-  );
-  const failures = createdBookmarks.flatMap((b, idx) =>
-    b.status === "rejected"
-      ? [{ entry: newEntries[idx], reason: b.reason }]
-      : [],
-  );
-  const createdCount = createdBookmarks.length - failures.length;
-  addLogFields<"xConnectorWorker.run">({
-    "x.bookmarks_created": createdCount,
-    "x.bookmarks_failed": failures.length,
-  });
+  // Resumes a backfill that was cut short by MAX_PAGES_PER_RUN below, or
+  // starts fresh (newest first) when there's nothing to resume.
+  let paginationToken = connection.backfillCursor ?? undefined;
+  let caughtUp = false;
+  let pagesFetched = 0;
+  let totalNew = 0;
+  let totalCreated = 0;
+  let totalFailed = 0;
 
-  if (failures.length > 0) {
-    logger.warn(
-      `[xConnector][${jobId}] Failed to create ${failures.length}/${newEntries.length} bookmarks from X for connection ${connection.id}.`,
+  for (; pagesFetched < MAX_PAGES_PER_RUN; pagesFetched++) {
+    let entries, nextToken;
+    try {
+      ({ entries, nextToken } = await listXBookmarksPage({
+        accessToken,
+        xUserId: connection.xUserId,
+        paginationToken,
+      }));
+    } catch (error) {
+      logger.warn(
+        `[xConnector][${jobId}] Failed to list X bookmarks for connection ${connection.id} (page ${pagesFetched + 1}): ${error}`,
+      );
+      return "failure";
+    }
+
+    if (entries.length === 0) {
+      caughtUp = true;
+      break;
+    }
+
+    const existingEntries = await db.query.xBookmarkImportsTable.findMany({
+      where: and(
+        eq(xBookmarkImportsTable.connectionId, connection.id),
+        inArray(
+          xBookmarkImportsTable.entryId,
+          entries.map((e) => e.id),
+        ),
+      ),
+    });
+    const newEntries = entries.filter(
+      (e) => !existingEntries.some((existing) => existing.entryId === e.id),
     );
+
+    if (newEntries.length > 0) {
+      const createdBookmarks = await Promise.allSettled(
+        newEntries.map((entry) =>
+          trpcClient.bookmarks.createBookmark({
+            type: BookmarkTypes.LINK,
+            url: `https://x.com/${entry.authorUsername ?? "i"}/status/${entry.id}`,
+            title: entry.text.slice(0, 250),
+            source: "x",
+          }),
+        ),
+      );
+      const failures = createdBookmarks.flatMap((b, idx) =>
+        b.status === "rejected"
+          ? [{ entry: newEntries[idx], reason: b.reason }]
+          : [],
+      );
+      if (failures.length > 0) {
+        logger.warn(
+          `[xConnector][${jobId}] Failed to create ${failures.length}/${newEntries.length} bookmarks from X for connection ${connection.id} (page ${pagesFetched + 1}).`,
+        );
+      }
+
+      // It's ok if this is not transactional, as the entries will get
+      // linked in the next sync iteration.
+      await db
+        .insert(xBookmarkImportsTable)
+        .values(
+          newEntries.map((entry, idx) => {
+            const b = createdBookmarks[idx];
+            return {
+              entryId: entry.id,
+              connectionId: connection.id,
+              bookmarkId: b.status === "fulfilled" ? b.value.id : null,
+            };
+          }),
+        )
+        .onConflictDoNothing();
+
+      totalNew += newEntries.length;
+      totalCreated += createdBookmarks.length - failures.length;
+      totalFailed += failures.length;
+    }
+
+    if (!nextToken) {
+      caughtUp = true;
+      break;
+    }
+    if (newEntries.length === 0) {
+      // Every entry on this page was already recorded - assuming X
+      // bookmarks don't get reordered behind us, everything further back
+      // was covered by a previous run, so there's no need to page further.
+      caughtUp = true;
+      break;
+    }
+    paginationToken = nextToken;
   }
 
-  // It's ok if this is not transactional, as the entries will get linked in
-  // the next sync iteration.
   await db
-    .insert(xBookmarkImportsTable)
-    .values(
-      newEntries.map((entry, idx) => {
-        const b = createdBookmarks[idx];
-        return {
-          entryId: entry.id,
-          connectionId: connection.id,
-          bookmarkId: b.status === "fulfilled" ? b.value.id : null,
-        };
-      }),
-    )
-    .onConflictDoNothing();
+    .update(xConnectionsTable)
+    .set({ backfillCursor: caughtUp ? null : paginationToken })
+    .where(eq(xConnectionsTable.id, connection.id));
 
+  addLogFields<"xConnectorWorker.run">({
+    "x.pages_fetched": pagesFetched + 1,
+    "x.items_new": totalNew,
+    "x.bookmarks_created": totalCreated,
+    "x.bookmarks_failed": totalFailed,
+  });
   logger.info(
-    `[xConnector][${jobId}] Imported ${newEntries.length} X bookmarks for connection ${connection.id}; created ${createdCount}${failures.length > 0 ? `, failed to create ${failures.length}` : ""}.`,
+    `[xConnector][${jobId}] Synced connection ${connection.id} across ${pagesFetched + 1} page(s); imported ${totalNew}, created ${totalCreated}${totalFailed > 0 ? `, failed to create ${totalFailed}` : ""}${caughtUp ? "" : " (hit the per-run page cap, resuming next run)"}.`,
   );
 
   return "success";

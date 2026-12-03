@@ -59,7 +59,7 @@ type EventLogInternal =
   | {
       ["event.name"]: "xConnectorWorker.run";
       "x.connection_id"?: string;
-      "x.items_found"?: number;
+      "x.pages_fetched"?: number;
       "x.items_new"?: number;
       "x.bookmarks_created"?: number;
       "x.bookmarks_failed"?: number;

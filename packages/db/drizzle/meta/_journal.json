@@ -694,6 +694,13 @@
       "when": 1796251029557,
       "tag": "0098_add_x_connector_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "6",
+      "when": 1796337204333,
+      "tag": "0099_add_x_connection_backfill_cursor",
+      "breakpoints": true
     }
   ]
 }

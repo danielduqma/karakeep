@@ -1,0 +1,1 @@
+ALTER TABLE `xConnections` ADD `backfillCursor` text;

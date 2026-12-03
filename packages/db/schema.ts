@@ -842,6 +842,10 @@ export const xConnectionsTable = sqliteTable(
     lastSyncStatus: text("lastSyncStatus", {
       enum: ["pending", "failure", "success"],
     }).default("pending"),
+    // Set while a backfill (initial sync, or one that fell behind the
+    // per-run page cap) is still in progress: the X pagination token to
+    // resume from on the next run. Null once caught up to steady state.
+    backfillCursor: text("backfillCursor"),
     createdAt: createdAtField(),
   },
   (bl) => [
