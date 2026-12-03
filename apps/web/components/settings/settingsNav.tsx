@@ -12,6 +12,7 @@ import {
   Rss,
   SlidersHorizontal,
   Sparkles,
+  Twitter,
   User,
   Webhook,
   Workflow,
@@ -113,6 +114,15 @@ export function settingsNavGroups(t: TFunction): SectionNavGroup[] {
           icon: <Rss className="size-4" />,
           path: "/settings/feeds",
         },
+        ...(serverConfig.x.isConfigured
+          ? [
+              {
+                name: t("settings.x_connector.nav"),
+                icon: <Twitter className="size-4" />,
+                path: "/settings/x-connector",
+              },
+            ]
+          : []),
         {
           name: t("settings.rules.rules"),
           icon: <Workflow className="size-4" />,

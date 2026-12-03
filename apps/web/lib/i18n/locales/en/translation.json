@@ -415,6 +415,24 @@
       "import_tags_description": "Automatically import categories from the RSS feed as tags.",
       "create_subscription": "Create subscription"
     },
+    "x_connector": {
+      "nav": "X (Twitter)",
+      "page_description": "Import your X bookmarks into Karakeep. Deleting a synced bookmark here also removes it from your X bookmarks.",
+      "not_connected": "Not connected",
+      "connect": "Connect with X",
+      "account": "Account",
+      "disconnect": "Disconnect",
+      "disconnect_description": "Disconnect @{{handle}}? Bookmarks already imported from X will stay in Karakeep, but new ones will stop syncing.",
+      "sync_now": "Sync now",
+      "sync_enqueued": "Sync started",
+      "last_sync": "Last sync",
+      "status_success": "Successful",
+      "status_failed": "Failed",
+      "status_pending": "Pending",
+      "disconnected": "Disconnected",
+      "connection_failed": "Failed to connect to X",
+      "not_configured": "The X connector hasn't been configured on this server (X_CLIENT_ID / X_CLIENT_SECRET)."
+    },
     "webhooks": {
       "webhooks": "Webhooks",
       "description": "Send bookmark changes to your own services.",
