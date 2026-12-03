@@ -1,5 +1,6 @@
 {
   "$schema": "https://turborepo.org/schema.json",
+  "concurrency": "2",
   "globalDependencies": [
     "**/.env"
   ],
