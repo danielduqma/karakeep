@@ -317,9 +317,9 @@ async function run(
  *
  * X's folder API is append-only-friendly but not removal-friendly: both
  * `GET .../bookmarks/folders` (max 20 folders) and
- * `GET .../bookmarks/folders/:id` (max 20 items per folder, not paginable
- * despite documenting a token) are hard-capped with no way to see past the
- * cap. Because of that, this only ever *adds* a bookmark to a folder's list
+ * `GET .../bookmarks?bookmark_folder_id=:id` (max 20 items per folder, not
+ * paginable despite documenting a token) are hard-capped with no way to see
+ * past the cap. Because of that, this only ever *adds* a bookmark to a folder's list
  * - it never removes one, since "missing from a capped 20-item snapshot"
  * is indistinguishable from "moved out of the folder" vs. "still in the
  * folder but pushed out of view by newer saves." A bookmark moved between X

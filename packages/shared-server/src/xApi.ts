@@ -238,26 +238,28 @@ export async function listXBookmarkFolders(opts: {
 }
 
 /**
- * X hard-caps this at the folder's 20 most recently added bookmarks and
- * doesn't honor pagination_token despite documenting it - so for a folder
- * with more than 20 items, this is a snapshot of the newest 20, not the
- * complete contents. There's no way around this short of X fixing it.
+ * X has no dedicated endpoint for a single folder's contents - filtering by
+ * folder is done via the regular bookmarks endpoint's `bookmark_folder_id`
+ * query param. That filtered view is still hard-capped at the 20 most
+ * recently added bookmarks and doesn't honor pagination_token despite
+ * documenting it - so for a folder with more than 20 items, this is a
+ * snapshot of the newest 20, not the complete contents. There's no way
+ * around this short of X fixing it.
  */
 export async function listXBookmarksInFolder(opts: {
   accessToken: string;
   xUserId: string;
   folderId: string;
 }): Promise<string[]> {
-  const url = new URL(
-    `${X_API_BASE}/users/${opts.xUserId}/bookmarks/folders/${opts.folderId}`,
-  );
+  const url = new URL(`${X_API_BASE}/users/${opts.xUserId}/bookmarks`);
   url.searchParams.set("max_results", "100");
+  url.searchParams.set("bookmark_folder_id", opts.folderId);
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${opts.accessToken}` },
   });
   if (!response.ok) {
     throw new Error(
-      `X API GET /bookmarks/folders/${opts.folderId} failed with status ${response.status}: ${await response.text()}`,
+      `X API GET /bookmarks?bookmark_folder_id=${opts.folderId} failed with status ${response.status}: ${await response.text()}`,
     );
   }
   const json = (await response.json()) as { data?: { id: string }[] };
